@@ -1,0 +1,172 @@
+.boot-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: #020604;
+    color: #4ade80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-family: monospace;
+}
+
+.boot-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+            linear-gradient(#12332255 1px, transparent 1px),
+            linear-gradient(90deg, #12332255 1px, transparent 1px);
+    background-size: 45px 45px;
+    mask-image: radial-gradient(ellipse, black, transparent 85%);
+    pointer-events: none;
+}
+
+.boot-top {
+    position: absolute;
+    top: 30px;
+    left: 35px;
+    right: 35px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    letter-spacing: 3px;
+    opacity: 0.8;
+}
+
+.boot-content {
+    position: relative;
+    width: min(650px, 90vw);
+    text-align: center;
+}
+
+.boot-aircraft {
+    position: relative;
+    height: min(350px, 42vh);
+    overflow: hidden;
+    background: radial-gradient(
+            ellipse,
+            #0c2818,
+            transparent 75%
+    );
+}
+
+.boot-aircraft canvas {
+    filter: drop-shadow(0 0 18px #22c55e55);
+}
+
+.boot-scan {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #4ade80;
+    box-shadow: 0 0 25px 5px #22c55e66;
+    animation: bootScan 2s linear infinite;
+    pointer-events: none;
+}
+
+.boot-aircraft-label {
+    position: absolute;
+    bottom: 10px;
+    left: 0;
+    right: 0;
+    font-size: 10px;
+    letter-spacing: 3px;
+}
+
+.boot-content h1 {
+    font-family: Arial, sans-serif;
+    font-size: clamp(32px, 6vw, 58px);
+    font-weight: 800;
+    letter-spacing: 10px;
+    color: #ecfdf5;
+    margin: 15px 0;
+    text-shadow: 0 0 30px #22c55e66;
+}
+
+.boot-subtitle {
+    font-size: 11px;
+    letter-spacing: 5px;
+    color: #4ade80;
+}
+
+.boot-terminal {
+    margin: 30px 0 20px;
+    text-align: left;
+    font-size: 12px;
+    line-height: 2;
+    color: #86efac;
+}
+
+.boot-terminal div {
+    opacity: 0;
+    animation: bootMessage 0.4s forwards;
+}
+
+.boot-terminal div:nth-child(1) {
+    animation-delay: 0.3s;
+}
+
+.boot-terminal div:nth-child(2) {
+    animation-delay: 0.9s;
+}
+
+.boot-terminal div:nth-child(3) {
+    animation-delay: 1.5s;
+}
+
+.boot-terminal div:nth-child(4) {
+    animation-delay: 2.1s;
+}
+
+.boot-progress {
+    height: 4px;
+    background: #143322;
+    overflow: hidden;
+}
+
+.boot-progress-fill {
+    height: 100%;
+    background: #4ade80;
+    box-shadow: 0 0 15px #22c55e;
+    animation: bootProgress 4s ease-out forwards;
+}
+
+.boot-status {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    letter-spacing: 2px;
+    margin-top: 12px;
+}
+
+.boot-footer {
+    position: absolute;
+    bottom: 25px;
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: #528365;
+    text-align: center;
+}
+
+@keyframes bootScan {
+    from { top: 0; }
+    to { top: 100%; }
+}
+
+@keyframes bootProgress {
+    from { width: 0; }
+    to { width: 100%; }
+}
+
+@keyframes bootMessage {
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
