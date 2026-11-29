@@ -210,6 +210,11 @@ function App() {
     const [sensor, setSensor] = useState('sensor_2')
     const [speed, setSpeed] = useState(300)
     const [error, setError] = useState('')
+    const [originalData, setOriginalData] = useState([])
+    const [datasetName, setDatasetName] = useState('NASA C-MAPSS FD001')
+    const [customDataset, setCustomDataset] = useState(false)
+    const [importError, setImportError] = useState('')
+    const [analyzing, setAnalyzing] = useState(false)
 
     useEffect(() => {
         fetch('/aircraft_data.json')
@@ -224,12 +229,124 @@ function App() {
                     throw new Error('Dataset is empty')
                 }
 
+                setOriginalData(records)
                 setData(records)
                 setEngineId(records[0].engine_id)
             })
             .catch(err => setError(err.message))
     }, [])
 
+    async function importDataset(event) {
+        const file = event.target.files?.[0]
+
+        if (!file || analyzing) return
+
+        setAnalyzing(true)
+
+        try {
+            setImportError('')
+
+            let records
+
+            if (file.name.toLowerCase().endsWith('.json')) {
+
+                const text = await file.text()
+                records = JSON.parse(text)
+
+            } else {
+
+                const formData = new FormData()
+                formData.append('file', file)
+
+                const response = await fetch(
+                    `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/analyze`,
+                    {
+                        method: 'POST',
+                        body: formData
+                    }
+                )
+
+                if (!response.ok) {
+                    const error = await response.json()
+                    throw new Error(
+                        error.detail || 'AI analysis failed'
+                    )
+                }
+
+                records = await response.json()
+            }
+            if (!Array.isArray(records) || !records.length) {
+                throw new Error('Dataset is empty or invalid')
+            }
+
+            const requiredFields = [
+                'engine_id',
+                'cycle',
+                'anomaly',
+                'anomaly_score',
+                ...Array.from(
+                    { length: 21 },
+                    (_, i) => `sensor_${i + 1}`
+                )
+            ]
+
+            const valid = records.every(row =>
+                row &&
+                requiredFields.every(field =>
+                    typeof row[field] === 'number' &&
+                    Number.isFinite(row[field])
+                ) &&
+                Number.isInteger(row.engine_id) &&
+                row.engine_id > 0 &&
+                Number.isInteger(row.cycle) &&
+                row.cycle > 0 &&
+                [1, -1].includes(row.anomaly)
+            )
+
+            if (!valid) {
+                throw new Error(
+                    'Invalid NASA sensor data or prediction format'
+                )
+            }
+
+            const normalized = records.map(row => ({
+                ...row,
+                RUL: row.RUL ?? row.rul ?? null
+            }))
+
+            normalized.sort((a, b) =>
+                a.engine_id - b.engine_id ||
+                a.cycle - b.cycle
+            )
+
+            setPlaying(false)
+            setCycleIndex(0)
+            setEngineId(normalized[0].engine_id)
+            setData(normalized)
+            setDatasetName(file.name)
+            setCustomDataset(true)
+            setView('aircraft')
+
+        } catch (err) {
+            setImportError(err.message)
+        } finally {
+            setAnalyzing(false)
+            event.target.value = ''
+        }
+    }
+
+    function restoreDataset() {
+        if (!originalData.length) return
+
+        setPlaying(false)
+        setCycleIndex(0)
+        setData(originalData)
+        setEngineId(originalData[0].engine_id)
+        setDatasetName('NASA C-MAPSS FD001')
+        setCustomDataset(false)
+        setImportError('')
+        setView('aircraft')
+    }
     const engines = useMemo(() =>
             [...new Set(data.map(row => row.engine_id))]
                 .sort((a, b) => a - b),
@@ -327,20 +444,49 @@ function App() {
 
                 <div className="header-right">
                     <div id="reports"/>
-                    <Report
-                        engineData={engineData}
-                        current={current}
-                    />
-          <span className="dataset-tag">
-            NASA C-MAPSS FD001
-          </span>
+
+                    {!customDataset && (
+                        <Report
+                            engineData={engineData}
+                            current={current}
+                        />
+                    )}
+
+                    <span className="dataset-tag">
+        {datasetName}
+    </span>
+
+                    <label
+                        className="dataset-tag"
+                        style={{ cursor: 'pointer' }}
+                    >
+                        {analyzing ? 'Analyzing Dataset...' : 'Import Dataset'}
+
+                        <input
+                            type="file"
+                            disabled={analyzing}
+                            accept=".json,.txt"
+                            onChange={importDataset}
+                            style={{ display: 'none' }}
+                        />
+                    </label>
+
+                    {customDataset && (
+                        <button onClick={restoreDataset}>
+                            Restore Original
+                        </button>
+                    )}
 
                     <span className="replay-tag">
-            DATA REPLAY
-          </span>
+        DATA REPLAY
+    </span>
                 </div>
             </header>
-
+            {importError && (
+                <div className="alert-panel danger">
+                    {importError}
+                </div>
+            )}
             {/* OVERVIEW */}
 
             <section className="overview">
@@ -396,8 +542,12 @@ function App() {
 
                 <Metric
                     label="RECORDED RUL"
-                    value={current.RUL}
-                    detail="Remaining operating cycles"
+                    value={current.RUL ?? 'N/A'}
+                    detail={
+                        current.RUL == null
+                            ? 'RUL unavailable'
+                            : 'Remaining operating cycles'
+                    }
                     color="#fbbf24"
                 />
 
@@ -763,7 +913,36 @@ function App() {
 
             {/* PROJECT INFORMATION */}
 
-            <AIModel />
+            {!customDataset ? (
+                <AIModel />
+            ) : (
+                <section className="panel" id="model">
+                    <div className="eyebrow">
+                        CUSTOM MODEL ANALYSIS
+                    </div>
+
+                    <h2>Isolation Forest</h2>
+
+                    <p>
+                        Dataset: {datasetName}
+                    </p>
+
+                    <p>
+                        Total observations: {data.length}
+                    </p>
+
+                    <p>
+                        Detected anomalies: {
+                        data.filter(row => row.anomaly === -1).length
+                    }
+                    </p>
+
+                    <p>
+                        Evaluation metrics are unavailable without
+                        suitable reference labels.
+                    </p>
+                </section>
+            )}
             <section className="panel project-info">
                 <div>
                     <div className="eyebrow">MODEL INFORMATION</div>
@@ -777,7 +956,11 @@ function App() {
 
                 <div className="info-tags">
                     <span>Isolation Forest</span>
-                    <span>Time-Series Features</span>
+                    <span>
+    {customDataset
+        ? 'Numerical Sensor Features'
+        : 'Time-Series Features'}
+</span>
                     <span>StandardScaler</span>
                     <span>React + Three.js</span>
                 </div>
